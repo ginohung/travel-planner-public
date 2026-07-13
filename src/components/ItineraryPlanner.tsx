@@ -23,6 +23,7 @@ import {
   mapsDayRouteUrl,
   mapsDirUrl,
   mapsDirUrlFromHotel,
+  mapsDirUrlFromPoint,
   mapsDirUrlToPoint,
   mapsHotelUrl,
   mapsPlaceUrl,
@@ -889,14 +890,18 @@ export default function ItineraryPlanner() {
                       const arrival = clock;
                       clock += stop.stayMinutes;
                       const prev = i > 0 ? day.stops[i - 1].attraction : null;
-                      // 第一站沒有「上一個景點」時，改看是否有出發起點飯店
-                      const fromHotel = i === 0 ? day.departureHotel : undefined;
+                      // 第一天第一站優先算「從機場出發」；其餘天的第一站沒有「上一個景點」時，
+                      // 改看是否有出發起點飯店——不能無條件把第一站都標成「從飯店出發」，
+                      // 否則第一天明明是機場直接前往第一站，也會被誤標、連錯路線連結
+                      const fromAirport = i === 0 && dayIdx === 0 && airportLoc;
+                      const fromHotel = i === 0 && !fromAirport ? day.departureHotel : undefined;
                       return (
                         <li key={stop.attraction.id} className="pb-4 pl-5 last:pb-0">
-                          {leg && (prev || fromHotel) && (
+                          {leg && (prev || fromAirport || fromHotel) && (
                             <div className="-ml-5 mb-2 flex items-center gap-2 pl-5 text-xs text-zinc-500 dark:text-zinc-400">
-                              <span>{fromHotel ? "🏨" : DISPLAY_MODE_ICONS[dayMode]}</span>
+                              <span>{fromAirport ? "✈️" : fromHotel ? "🏨" : DISPLAY_MODE_ICONS[dayMode]}</span>
                               <span>
+                                {fromAirport && `從機場出發 · `}
                                 {fromHotel && `從「${fromHotel.name}」出發 · `}
                                 {formatDuration(leg.durationSeconds)} · {formatDistance(leg.distanceMeters)}
                               </span>
@@ -904,6 +909,8 @@ export default function ItineraryPlanner() {
                                 href={
                                   prev
                                     ? mapsDirUrl(prev, stop.attraction, modeKey)
+                                    : fromAirport
+                                    ? mapsDirUrlFromPoint(airportLoc!, stop.attraction, modeKey)
                                     : mapsDirUrlFromHotel(fromHotel!, stop.attraction, modeKey)
                                 }
                                 target="_blank"
