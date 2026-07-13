@@ -302,13 +302,15 @@ export default function ReportView() {
                         const arrival = clock;
                         clock += stop.stayMinutes;
                         const prevAttraction = i > 0 ? day.stops[i - 1].attraction : null;
+                        // 第一天第一站優先以機場為起點（行程本來就是入境後直接前往，不會先繞去飯店）；
+                        // 只有沒填機場地址時才退而求其次用飯店位置估算
                         let dirUrl: string | null = null;
                         if (prevAttraction) {
                           dirUrl = mapsDirUrl(prevAttraction, stop.attraction, mode);
-                        } else if (day.departureHotel) {
-                          dirUrl = mapsDirUrlFromHotel(day.departureHotel, stop.attraction, mode);
                         } else if (dayIdx === 0 && airportLoc) {
                           dirUrl = mapsDirUrlFromPoint(airportLoc, stop.attraction, mode);
+                        } else if (day.departureHotel) {
+                          dirUrl = mapsDirUrlFromHotel(day.departureHotel, stop.attraction, mode);
                         }
                         return (
                           <Fragment key={stop.attraction.id}>
