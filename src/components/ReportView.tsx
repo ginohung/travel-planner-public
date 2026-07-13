@@ -6,6 +6,15 @@ import { useReportStore } from "@/stores/reportStore";
 import { exportReportPdf } from "@/lib/pdf-export";
 import { formatNTD } from "@/lib/pricing";
 import {
+  mapsDayRouteUrl,
+  mapsDirUrl,
+  mapsDirUrlFromHotel,
+  mapsDirUrlFromPoint,
+  mapsHotelUrl,
+  mapsPlaceUrl,
+  ticketSearchUrl,
+} from "@/lib/maps-links";
+import {
   TicketRecommendResponse,
   TicketSuggestion,
   TravelInfo,
@@ -64,6 +73,7 @@ const placeholderStyle: React.CSSProperties = {
   fontSize: 12,
   color: "#888",
 };
+const linkStyle: React.CSSProperties = { color: "#0369a1", textDecoration: "none" };
 
 export default function ReportView() {
   const [mounted, setMounted] = useState(false);
@@ -224,10 +234,13 @@ export default function ReportView() {
               尚未產生行程 —— 請先到「行程規劃」頁貼上每日行程並按「AI 分析行程」。
             </div>
           ) : (
-            itinerary.days.map((day) => {
+            itinerary.days.map((day, dayIdx) => {
               let clock = day.startMinutes ?? DAY_START_HOUR * 60;
               let lunchDone = clock >= 13 * 60;
               let dinnerDone = false;
+              const mode = itinerary.optimizedFor;
+              const dayRouteUrl = mapsDayRouteUrl(day, mode);
+              const airportLoc = itinerary.flight?.airportLocation;
               return (
                 <div key={day.day} style={{ marginBottom: 14 }}>
                   <p style={{ fontSize: 13, fontWeight: 700, color: "#0369a1", margin: "8px 0 4px" }}>
@@ -247,10 +260,21 @@ export default function ReportView() {
                     <p style={{ fontSize: 11, color: "#0c4a6e", background: "#f0f9ff", borderRadius: 6, padding: "3px 8px", margin: "0 0 6px" }}>
                       🏨 今晚住宿：{day.hotel.name}
                       {day.hotel.address ? `（${day.hotel.address}）` : ""}
+                      {" "}
+                      <a href={mapsHotelUrl(day.hotel)} target="_blank" rel="noopener noreferrer" style={linkStyle}>
+                        📍地圖 ↗
+                      </a>
                     </p>
                   )}
                   {day.stops.length === 0 && !day.free && (
                     <p style={{ fontSize: 12, color: "#888", margin: 0 }}>自由活動（航班日或機動日）</p>
+                  )}
+                  {dayRouteUrl && (
+                    <p style={{ margin: "0 0 6px" }}>
+                      <a href={dayRouteUrl} target="_blank" rel="noopener noreferrer" style={{ ...linkStyle, fontSize: 11 }}>
+                        🗺️ 在 Google Maps 開啟整日路線 ↗
+                      </a>
+                    </p>
                   )}
                   <table style={{ width: "100%", borderCollapse: "collapse" }}>
                     <thead>
@@ -258,7 +282,7 @@ export default function ReportView() {
                         <th style={{ ...thStyle, width: 60 }}>時間</th>
                         <th style={thStyle}>景點</th>
                         <th style={{ ...thStyle, width: 70 }}>停留</th>
-                        <th style={{ ...thStyle, width: 150 }}>交通（自駕 / 大眾）</th>
+                        <th style={{ ...thStyle, width: 170 }}>交通（自駕 / 大眾）</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -277,6 +301,15 @@ export default function ReportView() {
                         }
                         const arrival = clock;
                         clock += stop.stayMinutes;
+                        const prevAttraction = i > 0 ? day.stops[i - 1].attraction : null;
+                        let dirUrl: string | null = null;
+                        if (prevAttraction) {
+                          dirUrl = mapsDirUrl(prevAttraction, stop.attraction, mode);
+                        } else if (day.departureHotel) {
+                          dirUrl = mapsDirUrlFromHotel(day.departureHotel, stop.attraction, mode);
+                        } else if (dayIdx === 0 && airportLoc) {
+                          dirUrl = mapsDirUrlFromPoint(airportLoc, stop.attraction, mode);
+                        }
                         return (
                           <Fragment key={stop.attraction.id}>
                           {meal && (
@@ -291,7 +324,10 @@ export default function ReportView() {
                               {formatClock(arrival)}
                             </td>
                             <td style={tdStyle}>
-                              {i + 1}. {stop.attraction.name}
+                              {i + 1}. {stop.attraction.name}{" "}
+                              <a href={mapsPlaceUrl(stop.attraction)} target="_blank" rel="noopener noreferrer" style={{ ...linkStyle, fontSize: 10 }}>
+                                📍
+                              </a>
                               <span style={{ ...mutedStyle, display: "block" }}>
                                 {stop.attraction.tags.join("・")}
                               </span>
@@ -301,6 +337,11 @@ export default function ReportView() {
                               {leg
                                 ? `🚗 ${formatMin(leg.driving.durationSeconds)} / 🚌 ${formatMin(leg.transit.durationSeconds)}`
                                 : "—"}
+                              {dirUrl && (
+                                <a href={dirUrl} target="_blank" rel="noopener noreferrer" style={{ ...linkStyle, marginLeft: 6 }}>
+                                  🗺️路線
+                                </a>
+                              )}
                             </td>
                           </tr>
                           </Fragment>
@@ -472,8 +513,11 @@ export default function ReportView() {
                 <p style={{ fontSize: 12, fontWeight: 700, margin: "0 0 4px" }}>🎫 {s.category}</p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                   {s.keywords.map((k) => (
-                    <span
+                    <a
                       key={k}
+                      href={ticketSearchUrl(k)}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       style={{
                         fontSize: 11,
                         border: "1px solid #bae6fd",
@@ -481,10 +525,11 @@ export default function ReportView() {
                         color: "#0c4a6e",
                         borderRadius: 999,
                         padding: "2px 10px",
+                        textDecoration: "none",
                       }}
                     >
-                      {k}
-                    </span>
+                      🔎 {k}
+                    </a>
                   ))}
                 </div>
               </div>
