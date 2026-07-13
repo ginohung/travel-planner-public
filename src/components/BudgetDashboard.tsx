@@ -242,23 +242,6 @@ export default function BudgetDashboard() {
   const [days, setDays] = useState(5);
   const [nights, setNights] = useState(4);
 
-  // 「建立旅程」頁填的天數/夜數/群組只在初次帶入一次；zustand persist 是非同步從
-  // localStorage 復原資料，掛載當下可能還沒 hydrate 完，要等 hydration 完成才讀值
-  useEffect(() => {
-    function seed() {
-      const stored = useReportStore.getState();
-      if (stored.tripGroups.length > 0) setGroups(stored.tripGroups.map((g) => ({ ...g })));
-      if (stored.days > 0) setDays(stored.days);
-      if (stored.nights > 0) setNights(stored.nights);
-    }
-    if (useReportStore.persist.hasHydrated()) {
-      seed();
-    } else {
-      return useReportStore.persist.onFinishHydration(seed);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   // 機票
   const [outboundHour, setOutboundHour] = useState(8);
   const [returnHour, setReturnHour] = useState(18);
@@ -272,6 +255,59 @@ export default function BudgetDashboard() {
 
   // 交通
   const [transportMode, setTransportMode] = useState<TransportMode>("driving");
+
+  // 是否已完成從 localStorage 復原資料；復原完成前不可寫回草稿，
+  // 否則會用畫面上的初始空白值覆蓋掉還沒讀進來的舊資料
+  const [hydrated, setHydrated] = useState(false);
+
+  // 「建立旅程」頁填的天數/夜數/群組，以及本頁自己的表單草稿（機票時段、
+  // 住宿方案、交通方式），都在 F5 後從 localStorage 復原；zustand persist
+  // 是非同步復原，掛載當下可能還沒 hydrate 完，要等 hydration 完成才讀值
+  useEffect(() => {
+    function seed() {
+      const stored = useReportStore.getState();
+      const draft = stored.budgetDraft;
+      if (draft) {
+        if (draft.groups.length > 0) setGroups(draft.groups);
+        setDays(draft.days);
+        setNights(draft.nights);
+        setOutboundHour(draft.outboundHour);
+        setReturnHour(draft.returnHour);
+        setCustomFlight(draft.customFlight);
+        setHotelPlanId(draft.hotelPlanId as HotelPlanId | "custom");
+        setCustomHotel(draft.customHotel);
+        setTransportMode(draft.transportMode as TransportMode);
+      } else {
+        if (stored.tripGroups.length > 0) setGroups(stored.tripGroups.map((g) => ({ ...g })));
+        if (stored.days > 0) setDays(stored.days);
+        if (stored.nights > 0) setNights(stored.nights);
+      }
+      setHydrated(true);
+    }
+    if (useReportStore.persist.hasHydrated()) {
+      seed();
+    } else {
+      return useReportStore.persist.onFinishHydration(seed);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 本頁表單草稿即時同步到 localStorage，等復原完成後才開始寫，
+  // 避免用初始空白值蓋掉舊資料
+  useEffect(() => {
+    if (!hydrated) return;
+    useReportStore.getState().setBudgetDraft({
+      groups,
+      days,
+      nights,
+      outboundHour,
+      returnHour,
+      customFlight,
+      hotelPlanId,
+      customHotel,
+      transportMode,
+    });
+  }, [hydrated, groups, days, nights, outboundHour, returnHour, customFlight, hotelPlanId, customHotel, transportMode]);
 
   const people = useMemo(
     () => groups.reduce((s, g) => s + (g.memberCount || 0), 0),

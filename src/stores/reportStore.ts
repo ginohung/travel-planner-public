@@ -1,8 +1,32 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { Itinerary } from "@/types/itinerary";
+import { HotelStay, Itinerary } from "@/types/itinerary";
 import { BudgetSummary } from "@/types/report";
 import { TravelerGroup } from "@/types/trip";
+
+/** 行程規劃頁尚未送出分析前的表單草稿，F5 後要能原樣復原 */
+export interface PlannerDraft {
+  dayDrafts: { day: number; content: string; free: boolean }[];
+  arrivalTime: string;
+  departureTime: string;
+  airportAddress: string;
+  hotelStays: HotelStay[];
+  mode: string;
+  dayModes: Record<number, string>;
+}
+
+/** 費用拆帳頁的表單草稿（機票時段、住宿方案、交通方式等選擇），F5 後要能原樣復原 */
+export interface BudgetDraft {
+  groups: TravelerGroup[];
+  days: number;
+  nights: number;
+  outboundHour: number;
+  returnHour: number;
+  customFlight: string;
+  hotelPlanId: string;
+  customHotel: { name: string; pricePerNight: number; rooms: number };
+  transportMode: string;
+}
 
 /**
  * 旅行報告資料：由「建立旅程」「行程規劃」與「費用拆帳」頁寫入，
@@ -14,6 +38,10 @@ interface ReportState {
   days: number;
   nights: number;
   tripGroups: TravelerGroup[];
+  /** 行程規劃頁的表單草稿（分析前的每日文字、航班、住宿等輸入） */
+  plannerDraft: PlannerDraft | null;
+  /** 費用拆帳頁的表單草稿（機票時段、住宿方案、交通方式等選擇） */
+  budgetDraft: BudgetDraft | null;
   itinerary: Itinerary | null;
   budget: BudgetSummary | null;
   setCountry: (country: string) => void;
@@ -24,6 +52,8 @@ interface ReportState {
     nights: number;
     groups: TravelerGroup[];
   }) => void;
+  setPlannerDraft: (draft: PlannerDraft) => void;
+  setBudgetDraft: (draft: BudgetDraft) => void;
   setItinerary: (itinerary: Itinerary) => void;
   setBudget: (budget: BudgetSummary) => void;
 }
@@ -35,11 +65,15 @@ export const useReportStore = create<ReportState>()(
       days: 5,
       nights: 4,
       tripGroups: [],
+      plannerDraft: null,
+      budgetDraft: null,
       itinerary: null,
       budget: null,
       setCountry: (country) => set({ country }),
       setTripBasics: ({ country, days, nights, groups }) =>
         set({ country, days, nights, tripGroups: groups }),
+      setPlannerDraft: (draft) => set({ plannerDraft: draft }),
+      setBudgetDraft: (draft) => set({ budgetDraft: draft }),
       setItinerary: (itinerary) => set({ itinerary }),
       setBudget: (budget) => set({ budget }),
     }),

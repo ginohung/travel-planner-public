@@ -103,6 +103,16 @@ function mapsDirUrl(from: Attraction, to: Attraction, mode: TravelMode): string 
     `&travelmode=${mode === "driving" ? "driving" : "transit"}`
   );
 }
+/** 從景點到某個定點（飯店／機場）的導航連結，每天最後一站返回飯店/機場用 */
+function mapsDirUrlToPoint(from: Attraction, to: LatLng, mode: TravelMode): string {
+  if (!from.location) return "";
+  return (
+    `https://www.google.com/maps/dir/?api=1` +
+    `&origin=${from.location.lat},${from.location.lng}` +
+    `&destination=${to.lat},${to.lng}` +
+    `&travelmode=${mode === "driving" ? "driving" : "transit"}`
+  );
+}
 /** 從飯店座標出發到某個景點的導航連結（每天第一站可能從飯店出發） */
 function mapsDirUrlFromHotel(hotel: DayHotel, to: Attraction, mode: TravelMode): string {
   if (!hotel.location || !to.location) return mapsPlaceUrl(to);
@@ -179,17 +189,34 @@ export default function ItineraryPlanner() {
   const [newStopAddress, setNewStopAddress] = useState("");
   const [addingBusy, setAddingBusy] = useState(false);
 
-  // 「建立旅程」頁填的天數只在初次帶入一次；zustand persist 是非同步從
-  // localStorage 復原資料，掛載當下可能還沒 hydrate 完，要等 hydration 完成才讀值
+  // 是否已完成從 localStorage 復原資料；復原完成前不可寫回草稿，
+  // 否則會用畫面上的初始空白值覆蓋掉還沒讀進來的舊資料
+  const [hydrated, setHydrated] = useState(false);
+
+  // 「建立旅程」頁填的天數，以及本頁自己的表單草稿與已產生的行程，
+  // 都在 F5 後從 localStorage 復原；zustand persist 是非同步復原，
+  // 掛載當下可能還沒 hydrate 完，要等 hydration 完成才讀值
   useEffect(() => {
     function seed() {
       const stored = useReportStore.getState();
       setLocalCountry(stored.country);
-      if (stored.days && stored.days > 0) {
+      const draft = stored.plannerDraft;
+      if (draft) {
+        setDays(draft.dayDrafts.length || stored.days || 5);
+        setDayDrafts(draft.dayDrafts);
+        setArrivalTime(draft.arrivalTime);
+        setDepartureTime(draft.departureTime);
+        setAirportAddress(draft.airportAddress);
+        if (draft.hotelStays.length > 0) setHotelStays(draft.hotelStays);
+        setMode(draft.mode as DisplayMode);
+        setDayModes(draft.dayModes as Record<number, DisplayMode>);
+      } else if (stored.days && stored.days > 0) {
         setDays(stored.days);
         setDayDrafts((prev) => makeDrafts(stored.days, prev));
         setHotelStays((prev) => prev.map((s) => ({ ...s, toNight: Math.max(1, stored.days - 1) })));
       }
+      if (stored.itinerary) setItinerary(stored.itinerary);
+      setHydrated(true);
     }
     if (useReportStore.persist.hasHydrated()) {
       seed();
@@ -198,6 +225,21 @@ export default function ItineraryPlanner() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // 分析前的表單草稿（每日文字、航班、住宿等）即時同步到 localStorage，
+  // 等復原完成後才開始寫，避免用初始空白值蓋掉舊資料
+  useEffect(() => {
+    if (!hydrated) return;
+    useReportStore.getState().setPlannerDraft({
+      dayDrafts,
+      arrivalTime,
+      departureTime,
+      airportAddress,
+      hotelStays,
+      mode,
+      dayModes,
+    });
+  }, [hydrated, dayDrafts, arrivalTime, departureTime, airportAddress, hotelStays, mode, dayModes]);
 
   // 行程一有變動（包含手動調整），就同步到報告頁
   useEffect(() => {
@@ -729,6 +771,50 @@ export default function ItineraryPlanner() {
                 (sum, s) => sum + (s.travelFromPrev?.[modeKey].durationSeconds ?? 0),
                 0
               );
+
+              // 每天固定的起訖錨點：第一天從機場出發、最後一天最後回到機場、
+              // 其他天最後回今晚住宿的飯店——直接用已經驗證過座標的機場/飯店位置，
+              // 不需要（也不該）讓使用者手動把機場/飯店加成自訂景點。
+              const isLastDay = dayIdx === itinerary.days.length - 1;
+              const airportLoc = itinerary.flight?.airportLocation;
+              const leadingAnchor =
+                dayIdx === 0 && airportLoc
+                  ? {
+                      icon: "✈️",
+                      label: `抵達機場${itinerary.flight?.airportAddress ? `「${itinerary.flight.airportAddress}」` : ""}`,
+                      clock: itinerary.flight!.arrivalMinutes,
+                    }
+                  : null;
+              let trailingAnchor: {
+                icon: string;
+                label: string;
+                location: LatLng;
+                leg: TravelEstimates | null;
+              } | null = null;
+              if (!day.free && day.stops.length > 0) {
+                const lastStop = day.stops[day.stops.length - 1].attraction;
+                const syncLeg = (toId: string): TravelEstimates | null => {
+                  const d = matrices?.driving[lastStop.id]?.[toId];
+                  const t = matrices?.transit[lastStop.id]?.[toId];
+                  if (d && t) return { driving: d, transit: t };
+                  return extraLegs[lastStop.id]?.[toId] ?? null;
+                };
+                if (isLastDay && airportLoc) {
+                  trailingAnchor = {
+                    icon: "✈️",
+                    label: "前往機場",
+                    location: airportLoc,
+                    leg: syncLeg("airport"),
+                  };
+                } else if (day.hotel?.location) {
+                  trailingAnchor = {
+                    icon: "🏨",
+                    label: `返回「${day.hotel.name}」`,
+                    location: day.hotel.location,
+                    leg: syncLeg(`hotel-${day.hotel.id}`),
+                  };
+                }
+              }
               return (
                 <div
                   key={day.day}
@@ -814,6 +900,21 @@ export default function ItineraryPlanner() {
                     </a>
                   )}
                   <ol className="relative ml-3 border-l-2 border-sky-200 dark:border-sky-900">
+                    {leadingAnchor && (
+                      <li className="pb-4 pl-5">
+                        <div className="relative">
+                          <span className="absolute -left-[27px] top-1 h-3 w-3 rounded-full border-2 border-white bg-emerald-500 dark:border-zinc-900" />
+                          <div className="flex flex-wrap items-baseline gap-2">
+                            <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                              {formatClock(leadingAnchor.clock)}
+                            </span>
+                            <span className="font-medium text-zinc-900 dark:text-zinc-100">
+                              {leadingAnchor.icon} {leadingAnchor.label}
+                            </span>
+                          </div>
+                        </div>
+                      </li>
+                    )}
                     {day.stops.map((stop, i) => {
                       const leg = stop.travelFromPrev?.[modeKey] ?? null;
                       if (leg) clock += leg.durationSeconds / 60;
@@ -940,6 +1041,44 @@ export default function ItineraryPlanner() {
                         </li>
                       );
                     })}
+                    {trailingAnchor && (
+                      <li className="pl-5">
+                        {trailingAnchor.leg && (
+                          <div className="-ml-5 mb-2 flex items-center gap-2 pl-5 text-xs text-zinc-500 dark:text-zinc-400">
+                            <span>{DISPLAY_MODE_ICONS[dayMode]}</span>
+                            <span>
+                              {formatDuration(trailingAnchor.leg[modeKey].durationSeconds)} ·{" "}
+                              {formatDistance(trailingAnchor.leg[modeKey].distanceMeters)}
+                            </span>
+                            <a
+                              href={mapsDirUrlToPoint(
+                                day.stops[day.stops.length - 1].attraction,
+                                trailingAnchor.location,
+                                modeKey
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-sky-600 hover:underline dark:text-sky-400"
+                            >
+                              路線 ↗
+                            </a>
+                          </div>
+                        )}
+                        <div className="relative">
+                          <span className="absolute -left-[27px] top-1 h-3 w-3 rounded-full border-2 border-white bg-emerald-500 dark:border-zinc-900" />
+                          <div className="flex flex-wrap items-baseline gap-2">
+                            {trailingAnchor.leg && (
+                              <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                                {formatClock(clock + trailingAnchor.leg[modeKey].durationSeconds / 60)}
+                              </span>
+                            )}
+                            <span className="font-medium text-zinc-900 dark:text-zinc-100">
+                              {trailingAnchor.icon} {trailingAnchor.label}
+                            </span>
+                          </div>
+                        </div>
+                      </li>
+                    )}
                   </ol>
                   {!dinnerDone && day.stops.length > 0 && (day.endMinutes ?? 19 * 60) >= 18 * 60 + 45 && (
                     <p className="mt-2 rounded-lg bg-orange-50 px-3 py-1.5 text-xs text-orange-700 dark:bg-orange-950 dark:text-orange-300">

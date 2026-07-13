@@ -12,13 +12,13 @@ export default function BudgetPage() {
         <header className="mb-8">
           <nav className="mb-4 flex gap-4 text-sm">
             <Link href="/" className="text-sky-600 hover:underline dark:text-sky-400">
-              ← 建立旅程
+              ← 🧳 建立旅程
             </Link>
             <Link href="/plan" className="text-sky-600 hover:underline dark:text-sky-400">
-              行程規劃
+              🗺️ 行程規劃
             </Link>
             <Link href="/report" className="text-sky-600 hover:underline dark:text-sky-400">
-              旅行報告 →
+              📄 旅行報告 →
             </Link>
           </nav>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
