@@ -2,7 +2,7 @@ import Link from "next/link";
 import BudgetDashboard from "@/components/BudgetDashboard";
 
 export const metadata = {
-  title: "費用計算與拆帳 | AI 旅遊計畫與投票分析系統",
+  title: "費用計算與拆帳 | 旅計畫",
 };
 
 export default function BudgetPage() {

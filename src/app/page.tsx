@@ -10,7 +10,7 @@ export default function Home() {
             🧳 建立新旅程
           </h1>
           <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-            填寫旅遊基本資訊、住宿需求與航班偏好，之後可安排每日行程與拆分費用。
+            填寫國家、天數與同行群組，之後可安排每日行程與拆分費用。
           </p>
           <nav className="mt-3 flex gap-3">
             <Link

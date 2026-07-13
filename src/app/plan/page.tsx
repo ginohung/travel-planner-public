@@ -2,7 +2,7 @@ import Link from "next/link";
 import ItineraryPlanner from "@/components/ItineraryPlanner";
 
 export const metadata = {
-  title: "行程規劃 | AI 旅遊計畫與投票分析系統",
+  title: "行程規劃 | 旅計畫",
 };
 
 export default function PlanPage() {

@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AI 旅遊計畫與投票分析系統",
+  title: "旅計畫",
   description: "多人出遊的行程規劃、投票與費用拆分工具",
 };
 

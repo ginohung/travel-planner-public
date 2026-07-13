@@ -2,7 +2,7 @@ import Link from "next/link";
 import ReportView from "@/components/ReportView";
 
 export const metadata = {
-  title: "旅行報告 | AI 旅遊計畫與投票分析系統",
+  title: "旅行報告 | 旅計畫",
 };
 
 export default function ReportPage() {
