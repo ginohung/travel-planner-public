@@ -10,8 +10,6 @@ import {
   mapsDirUrl,
   mapsDirUrlFromHotel,
   mapsDirUrlFromPoint,
-  mapsHotelUrl,
-  mapsPlaceUrl,
   ticketSearchUrl,
 } from "@/lib/maps-links";
 import {
@@ -31,6 +29,12 @@ function formatClock(minutes: number): string {
 
 function formatMin(seconds: number): string {
   return `${Math.round(seconds / 60)} 分`;
+}
+
+/** Google Maps 搜尋連結（純 URL，不需 API 金鑰） */
+function mapsUrl(name: string, location?: { lat: number; lng: number }): string {
+  const q = location ? `${name}@${location.lat},${location.lng}` : name;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
 }
 
 // ---- 報告文件的印刷風格（僅用內聯 hex 色，白紙黑字，深色模式下仍是白紙）----
@@ -73,7 +77,6 @@ const placeholderStyle: React.CSSProperties = {
   fontSize: 12,
   color: "#888",
 };
-const linkStyle: React.CSSProperties = { color: "#0369a1", textDecoration: "none" };
 
 export default function ReportView() {
   const [mounted, setMounted] = useState(false);
@@ -90,6 +93,7 @@ export default function ReportView() {
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [ticketWarnings, setTicketWarnings] = useState<string[]>([]);
   const docRef = useRef<HTMLDivElement>(null);
 
   // persist store 需等 client hydration 完成再渲染，避免 SSR 不一致
@@ -97,8 +101,13 @@ export default function ReportView() {
 
   async function handleGenerate() {
     setError(null);
+    setTicketWarnings([]);
     setLoading(true);
     try {
+      // 附上行程實際景點，讓票券推薦真正貼合這趟行程，而不是只靠國家名稱猜
+      const attractions = Array.from(
+        new Set(itinerary?.days.flatMap((d) => d.stops.map((s) => s.attraction.name)) ?? [])
+      );
       const [infoRes, ticketRes] = await Promise.all([
         fetch("/api/travel-info", {
           method: "POST",
@@ -108,7 +117,7 @@ export default function ReportView() {
         fetch("/api/tickets", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ country }),
+          body: JSON.stringify({ country, attractions }),
         }),
       ]);
       if (!infoRes.ok || !ticketRes.ok) throw new Error("產生失敗，請稍後再試");
@@ -117,6 +126,7 @@ export default function ReportView() {
       setInfo(infoData.info);
       setTickets(ticketData.suggestions);
       setPromptUsed(ticketData.promptUsed);
+      setTicketWarnings(ticketData.warnings ?? []);
     } catch (e) {
       setError(e instanceof Error ? e.message : "產生失敗");
     } finally {
@@ -190,6 +200,15 @@ export default function ReportView() {
           </button>
         </div>
         {error && <p className="mt-3 text-sm text-red-600 dark:text-red-400">{error}</p>}
+        {ticketWarnings.length > 0 && (
+          <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/50">
+            <ul className="list-disc pl-5 text-xs text-amber-700 dark:text-amber-400">
+              {ticketWarnings.map((w) => (
+                <li key={w} className="break-all">{w}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         {promptUsed && (
           <div className="mt-3">
             <button
@@ -258,12 +277,17 @@ export default function ReportView() {
                   )}
                   {day.hotel && (
                     <p style={{ fontSize: 11, color: "#0c4a6e", background: "#f0f9ff", borderRadius: 6, padding: "3px 8px", margin: "0 0 6px" }}>
-                      🏨 今晚住宿：{day.hotel.name}
-                      {day.hotel.address ? `（${day.hotel.address}）` : ""}
-                      {" "}
-                      <a href={mapsHotelUrl(day.hotel)} target="_blank" rel="noopener noreferrer" style={linkStyle}>
-                        📍地圖 ↗
+                      🏨 今晚住宿：
+                      <a
+                        href={mapsUrl(day.hotel.name, day.hotel.location)}
+                        data-map-url={mapsUrl(day.hotel.name, day.hotel.location)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: "#0c4a6e", textDecoration: "underline" }}
+                      >
+                        {day.hotel.name}
                       </a>
+                      {day.hotel.address ? `（${day.hotel.address}）` : ""}
                     </p>
                   )}
                   {day.stops.length === 0 && !day.free && (
@@ -271,8 +295,14 @@ export default function ReportView() {
                   )}
                   {dayRouteUrl && (
                     <p style={{ margin: "0 0 6px" }}>
-                      <a href={dayRouteUrl} target="_blank" rel="noopener noreferrer" style={{ ...linkStyle, fontSize: 11 }}>
-                        🗺️ 在 Google Maps 開啟整日路線 ↗
+                      <a
+                        href={dayRouteUrl}
+                        data-map-url={dayRouteUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: "#0369a1", fontSize: 11, textDecoration: "underline" }}
+                      >
+                        🗺️ 在 Google Maps 開啟整日路線
                       </a>
                     </p>
                   )}
@@ -282,7 +312,8 @@ export default function ReportView() {
                         <th style={{ ...thStyle, width: 60 }}>時間</th>
                         <th style={thStyle}>景點</th>
                         <th style={{ ...thStyle, width: 70 }}>停留</th>
-                        <th style={{ ...thStyle, width: 170 }}>交通（自駕 / 大眾）</th>
+                        <th style={{ ...thStyle, width: 130 }}>交通（自駕 / 大眾）</th>
+                        <th style={{ ...thStyle, width: 50 }}>地圖</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -301,6 +332,7 @@ export default function ReportView() {
                         }
                         const arrival = clock;
                         clock += stop.stayMinutes;
+                        const stopMapsUrl = mapsUrl(stop.attraction.name, stop.attraction.location);
                         const prevAttraction = i > 0 ? day.stops[i - 1].attraction : null;
                         // 第一天第一站優先以機場為起點（行程本來就是入境後直接前往，不會先繞去飯店）；
                         // 只有沒填機場地址時才退而求其次用飯店位置估算
@@ -316,7 +348,7 @@ export default function ReportView() {
                           <Fragment key={stop.attraction.id}>
                           {meal && (
                             <tr>
-                              <td colSpan={4} style={{ ...tdStyle, color: "#b45309", background: "#fff7ed" }}>
+                              <td colSpan={5} style={{ ...tdStyle, color: "#b45309", background: "#fff7ed" }}>
                                 {meal.label} {formatClock(meal.start)}–{formatClock(meal.start + 60)}
                               </td>
                             </tr>
@@ -326,10 +358,7 @@ export default function ReportView() {
                               {formatClock(arrival)}
                             </td>
                             <td style={tdStyle}>
-                              {i + 1}. {stop.attraction.name}{" "}
-                              <a href={mapsPlaceUrl(stop.attraction)} target="_blank" rel="noopener noreferrer" style={{ ...linkStyle, fontSize: 10 }}>
-                                📍
-                              </a>
+                              {i + 1}. {stop.attraction.name}
                               <span style={{ ...mutedStyle, display: "block" }}>
                                 {stop.attraction.tags.join("・")}
                               </span>
@@ -340,10 +369,27 @@ export default function ReportView() {
                                 ? `🚗 ${formatMin(leg.driving.durationSeconds)} / 🚌 ${formatMin(leg.transit.durationSeconds)}`
                                 : "—"}
                               {dirUrl && (
-                                <a href={dirUrl} target="_blank" rel="noopener noreferrer" style={{ ...linkStyle, marginLeft: 6 }}>
+                                <a
+                                  href={dirUrl}
+                                  data-map-url={dirUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  style={{ color: "#0369a1", marginLeft: 6, textDecoration: "underline" }}
+                                >
                                   🗺️路線
                                 </a>
                               )}
+                            </td>
+                            <td style={tdStyle}>
+                              <a
+                                href={stopMapsUrl}
+                                data-map-url={stopMapsUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{ color: "#0369a1", textDecoration: "underline" }}
+                              >
+                                📍地圖
+                              </a>
                             </td>
                           </tr>
                           </Fragment>
@@ -514,25 +560,29 @@ export default function ReportView() {
               <div key={s.category} style={{ marginBottom: 10 }}>
                 <p style={{ fontSize: 12, fontWeight: 700, margin: "0 0 4px" }}>🎫 {s.category}</p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {s.keywords.map((k) => (
-                    <a
-                      key={k}
-                      href={ticketSearchUrl(k)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        fontSize: 11,
-                        border: "1px solid #bae6fd",
-                        background: "#f0f9ff",
-                        color: "#0c4a6e",
-                        borderRadius: 999,
-                        padding: "2px 10px",
-                        textDecoration: "none",
-                      }}
-                    >
-                      🔎 {k}
-                    </a>
-                  ))}
+                  {s.keywords.map((k) => {
+                    const url = ticketSearchUrl(k);
+                    return (
+                      <a
+                        key={k}
+                        href={url}
+                        data-map-url={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{
+                          fontSize: 11,
+                          border: "1px solid #bae6fd",
+                          background: "#f0f9ff",
+                          color: "#0c4a6e",
+                          borderRadius: 999,
+                          padding: "2px 10px",
+                          textDecoration: "none",
+                        }}
+                      >
+                        🔎 {k}
+                      </a>
+                    );
+                  })}
                 </div>
               </div>
             ))

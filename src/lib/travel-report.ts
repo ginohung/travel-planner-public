@@ -13,29 +13,38 @@ import {
 
 /**
  * 產生給 AI 的票券推薦 Prompt。
- * 之後升級成真 AI 時：把這段 Prompt 送給 Claude API，
- * 要求回傳 JSON（分類 + 關鍵字陣列），再轉成 TicketSuggestion[]。
+ * 附上這趟行程實際會去的景點，讓 AI 推薦的關鍵字真正貼合行程，
+ * 而不是只靠國家/城市名稱做通用猜測。
  */
-export function buildTicketPrompt(country: string, city?: string): string {
+export function buildTicketPrompt(country: string, city?: string, attractions: string[] = []): string {
   const place = city ? `${country}${city}` : country;
+  const attractionLine =
+    attractions.length > 0
+      ? `\n使用者這趟行程實際會造訪的景點包含：${attractions.join("、")}。請優先推薦跟這些景點所在地區相關、實際用得到的票券，不要推薦其他不相關地區的商品。\n`
+      : "";
   return `你是熟悉 KKday、Klook、ezTravel 等旅遊電商平台的旅遊顧問。
 使用者即將前往「${place}」旅遊，請推薦在這些平台上最熱門、實用的商品搜尋關鍵字。
-
+${attractionLine}
 要求：
 1. 依以下分類各提供 3–5 組關鍵字：
    - 一日遊 / 包車行程
    - 景點門票 / 體驗活動
    - 網卡 / eSIM / WiFi 分享器
    - 交通票券（機場接送、電車券、租車）
-2. 關鍵字要能直接貼到平台搜尋框使用（地名 + 商品類型）。
+2. 關鍵字要能直接貼到平台搜尋框使用（地名 + 商品類型），地名請用行程中實際出現的地區。
 3. 優先推薦當地旅客評價最多的類型。
 
 請只回傳 JSON，格式為：
 { "suggestions": [ { "category": "一日遊", "keywords": ["...", "..."] }, ... ] }`;
 }
 
+export interface TicketRecommendResult {
+  suggestions: TicketSuggestion[];
+  warnings?: string[];
+}
+
 export interface TicketRecommender {
-  recommend(country: string, city?: string): Promise<TicketSuggestion[]>;
+  recommend(country: string, city: string | undefined, attractions: string[]): Promise<TicketRecommendResult>;
 }
 
 /** 模擬 AI 回覆的票券關鍵字（依國家給不同內容） */
@@ -46,11 +55,17 @@ const TICKET_POOL: Record<string, TicketSuggestion[]> = {
     { category: "網卡 / eSIM", keywords: ["日本 eSIM 無限流量", "日本 5G 網卡 5天", "日本 WiFi 分享器 機場取件"] },
     { category: "交通票券", keywords: ["福岡機場接送", "西鐵 太宰府柳川觀光套票", "福岡地鐵一日券", "JR 北九州鐵路周遊券"] },
   ],
-  日本: [
+  沖繩: [
     { category: "一日遊 / 包車", keywords: ["沖繩北部一日遊", "美麗海水族館巴士行程", "沖繩包車 中文司機", "那霸市區導覽"] },
     { category: "門票 / 體驗", keywords: ["美麗海水族館門票", "青之洞窟浮潛體驗", "沖繩世界文化王國門票", "琉球傳統服飾體驗"] },
     { category: "網卡 / eSIM", keywords: ["日本 eSIM 無限流量", "日本 5G 網卡 8天", "日本 WiFi 分享器 機場取件"] },
     { category: "交通票券", keywords: ["那霸機場接送", "沖繩租車 自駕", "單軌電車一日券", "沖繩觀光巴士周遊券"] },
+  ],
+  北海道: [
+    { category: "一日遊 / 包車", keywords: ["富良野 美瑛一日遊", "小樽一日遊", "登別 洞爺湖一日遊", "札幌包車 中文司機"] },
+    { category: "門票 / 體驗", keywords: ["旭山動物園門票", "白色戀人公園門票", "定山溪溫泉體驗", "小樽運河遊船"] },
+    { category: "網卡 / eSIM", keywords: ["日本 eSIM 無限流量", "日本 5G 網卡 8天", "日本 WiFi 分享器 機場取件"] },
+    { category: "交通票券", keywords: ["JR HOKKAIDO RAIL PASS", "新千歲機場接送", "札幌市區地下鐵一日券", "北海道租車 自駕"] },
   ],
   韓國: [
     { category: "一日遊 / 包車", keywords: ["首爾近郊一日遊", "南怡島 小法國村行程", "釜山包車遊覽"] },
@@ -74,21 +89,24 @@ const TICKET_FALLBACK: TicketSuggestion[] = [
 ];
 
 export class MockTicketRecommender implements TicketRecommender {
-  async recommend(country: string): Promise<TicketSuggestion[]> {
-    await new Promise((r) => setTimeout(r, 400)); // 模擬 AI 延遲
+  async recommend(country: string, _city?: string, _attractions?: string[]): Promise<TicketRecommendResult> {
+    await new Promise((r) => setTimeout(r, 400)); // 模擬延遲
     // 取最精確（最長）的符合關鍵字：「日本福岡」優先命中「福岡」而非「日本」
     const hit = Object.keys(TICKET_POOL)
       .filter((k) => country.includes(k))
       .sort((a, b) => b.length - a.length)[0];
-    if (hit) return TICKET_POOL[hit];
-    return TICKET_FALLBACK.map((s) => ({
-      category: s.category,
-      keywords: s.keywords.map((k) => k.replace("{國家}", country)),
-    }));
+    if (hit) return { suggestions: TICKET_POOL[hit] };
+    return {
+      suggestions: TICKET_FALLBACK.map((s) => ({
+        category: s.category,
+        keywords: s.keywords.map((k) => k.replace("{國家}", country)),
+      })),
+    };
   }
 }
 
-export const ticketRecommender: TicketRecommender = new MockTicketRecommender();
+// 實際使用哪個實作（Gemini 或這個 Mock）由 src/lib/ticket-selector.ts 決定，
+// 避免這個檔案跟 gemini-ticket-recommender.ts 之間循環相依。
 
 // ---------- 2. 貼心旅遊須知 ----------
 
@@ -127,6 +145,28 @@ const COUNTRY_PROFILES: Record<string, CountryProfile> = {
     meds: ["腸胃藥、止瀉藥", "暈車藥（跳島或山路）", "個人慢性病處方藥（附處方箋影本）", "防蚊液與防曬乳", "OK 繃與常備感冒藥"],
     documents: ["護照正本（效期 6 個月以上）", "電子機票與訂房確認信", "Visit Japan Web QR Code 截圖", "旅遊平安險保單", "駕照日文譯本（自駕必備）", "信用卡與部分日圓現金"],
   },
+  北海道: {
+    currency: { name: "日圓", code: "JPY", rateToTWD: 0.215, note: "建議台灣先換部分現金，日本多數店家可刷卡" },
+    weatherByMonth: (m) =>
+      m >= 6 && m <= 8
+        ? { summary: "涼爽乾燥，沒有本州的梅雨與濕熱", tempRange: "18–26°C" }
+        : m >= 11 || m <= 3
+          ? { summary: "嚴寒多雪，市區道路易結冰，11 月起就可能下雪", tempRange: "-10–2°C" }
+          : { summary: "早晚已偏涼，10 月山區可能提前下雪，日夜溫差大", tempRange: "5–16°C" },
+    visa: [
+      "持台灣護照觀光免簽證，可停留 90 天",
+      "護照效期建議 6 個月以上",
+      "入境需完成 Visit Japan Web 線上申報（入境審查＋海關）",
+    ],
+    clothingByMonth: (m) =>
+      m >= 6 && m <= 8
+        ? ["薄長袖與輕便外套（早晚仍涼）", "舒適步行鞋"]
+        : m >= 11 || m <= 3
+          ? ["羽絨外套與發熱衣", "手套毛帽圍巾", "防滑雪靴（結冰路面）"]
+          : ["洋蔥式穿搭（厚長袖＋保暖外套）", "薄手套與圍巾（10 月起早晚已冷）", "防滑好走的鞋"],
+    meds: ["腸胃藥、止瀉藥", "個人慢性病處方藥（附處方箋影本）", "護唇膏與乳液（乾冷易乾裂）", "OK 繃與常備感冒藥"],
+    documents: ["護照正本（效期 6 個月以上）", "電子機票與訂房確認信", "Visit Japan Web QR Code 截圖", "旅遊平安險保單", "駕照日文譯本（自駕必備，冬季注意雪胎規定）", "信用卡與部分日圓現金"],
+  },
   韓國: {
     currency: { name: "韓元", code: "KRW", rateToTWD: 0.024, note: "明洞換錢所匯率通常優於機場" },
     weatherByMonth: (m) =>
@@ -157,7 +197,10 @@ const DEFAULT_PROFILE: CountryProfile = {
 export class MockTravelInfoProvider implements TravelInfoProvider {
   async getInfo(country: string, month: number): Promise<TravelInfo> {
     await new Promise((r) => setTimeout(r, 300));
-    const key = Object.keys(COUNTRY_PROFILES).find((k) => country.includes(k));
+    // 取最精確（最長）的符合關鍵字：「日本北海道」優先命中「北海道」而非「日本」
+    const key = Object.keys(COUNTRY_PROFILES)
+      .filter((k) => country.includes(k))
+      .sort((a, b) => b.length - a.length)[0];
     const profile = key ? COUNTRY_PROFILES[key] : DEFAULT_PROFILE;
     const weather = profile.weatherByMonth(month);
     return {

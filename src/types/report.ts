@@ -15,12 +15,16 @@ export interface TicketSuggestion {
 export interface TicketRecommendRequest {
   country: string;
   city?: string;
+  /** 行程中實際的景點名稱，讓推薦真正貼合這趟行程（而非只靠國家名稱猜） */
+  attractions?: string[];
 }
 
 export interface TicketRecommendResponse {
   suggestions: TicketSuggestion[];
   /** 實際送給 AI 的 Prompt（方便除錯與展示） */
   promptUsed: string;
+  /** AI 呼叫失敗、退回內建關鍵字時的提醒 */
+  warnings?: string[];
 }
 
 // ---------- 貼心旅遊須知 ----------
