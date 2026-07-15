@@ -20,6 +20,8 @@ import {
   TravelMode,
 } from "@/types/itinerary";
 import { useReportStore } from "@/stores/reportStore";
+import { userApiKeyHeaders } from "@/lib/user-api-headers";
+import ApiKeySettings from "@/components/ApiKeySettings";
 import {
   mapsDayRouteUrl,
   mapsDirUrl,
@@ -122,6 +124,7 @@ let customStopSeq = 0;
  */
 export default function ItineraryPlanner() {
   const setCountry = useReportStore((s) => s.setCountry);
+  const userApiKeys = useReportStore((s) => s.userApiKeys);
 
   const [country, setLocalCountry] = useState("日本");
   const [days, setDays] = useState(5);
@@ -236,7 +239,7 @@ export default function ItineraryPlanner() {
       }));
       const extractRes = await fetch("/api/attractions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...userApiKeyHeaders(userApiKeys) },
         body: JSON.stringify({ sources }),
       });
       if (!extractRes.ok) {
@@ -466,6 +469,7 @@ export default function ItineraryPlanner() {
 
   return (
     <div className="flex flex-col gap-6">
+      <ApiKeySettings />
       {/* 基本設定 */}
       <SectionCard title="🌏 基本設定">
         <div className="grid gap-4 sm:grid-cols-3">

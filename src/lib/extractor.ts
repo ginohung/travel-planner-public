@@ -4,27 +4,31 @@ import { ClaudeAttractionExtractor } from "@/lib/claude-attraction-extractor";
 import { GeminiAttractionExtractor } from "@/lib/gemini-attraction-extractor";
 import { OpenRouterAttractionExtractor } from "@/lib/openrouter-attraction-extractor";
 
+/** 訪客自帶的金鑰（BYOK）：有填的話優先於伺服器自己設定的環境變數 */
+export interface UserApiKeys {
+  gemini?: string;
+  openrouter?: string;
+}
+
 /**
  * 依金鑰組出實際可用的景點擷取供應商鏈（依序）：
- * 1. GEMINI_API_KEY     → Google Gemini（免費，取得金鑰不需信用卡）
- * 2. OPENROUTER_API_KEY → OpenRouter 免費模型（Gemini 額度打滿時的第二道免費防線）
- * 3. ANTHROPIC_API_KEY  → Claude（付費）
+ * 1. Gemini     → 訪客自帶的金鑰優先，沒帶才用伺服器的 GEMINI_API_KEY（免費，取得金鑰不需信用卡）
+ * 2. OpenRouter → 訪客自帶的金鑰優先，沒帶才用伺服器的 OPENROUTER_API_KEY（免費模型）
+ * 3. Claude     → 只有伺服器設定 ANTHROPIC_API_KEY 才會用（付費，不開放訪客自帶）
  *
- * 跟舊版「只挑一個」不同：ChainedAttractionExtractor 會在「這個供應商真的失敗」
- * 時（例如 429 額度限制）改試鏈上的下一個，而不是直接整批退回模擬擷取——
- * 這樣單一供應商臨時卡住也不會讓使用者整趟都拿不到真正的 AI 分析結果。
+ * 每次請求都重新組鏈（不是模組載入時就固定死），讓不同訪客帶的金鑰各自獨立生效，
+ * 也不會把任何一方的金鑰快取在記憶體裡跨請求共用。
+ *
+ * ChainedAttractionExtractor 會在「這個供應商真的失敗」時（例如 429 額度限制）
+ * 改試鏈上的下一個，而不是直接整批退回模擬擷取。
  */
-function configuredExtractors(): AttractionExtractor[] {
+function configuredExtractors(userKeys?: UserApiKeys): AttractionExtractor[] {
   const chain: AttractionExtractor[] = [];
-  if (process.env.GEMINI_API_KEY) {
-    chain.push(new GeminiAttractionExtractor(process.env.GEMINI_API_KEY));
-  }
-  if (process.env.OPENROUTER_API_KEY) {
-    chain.push(new OpenRouterAttractionExtractor(process.env.OPENROUTER_API_KEY));
-  }
-  if (process.env.ANTHROPIC_API_KEY) {
-    chain.push(new ClaudeAttractionExtractor());
-  }
+  const geminiKey = userKeys?.gemini || process.env.GEMINI_API_KEY;
+  if (geminiKey) chain.push(new GeminiAttractionExtractor(geminiKey));
+  const openrouterKey = userKeys?.openrouter || process.env.OPENROUTER_API_KEY;
+  if (openrouterKey) chain.push(new OpenRouterAttractionExtractor(openrouterKey));
+  if (process.env.ANTHROPIC_API_KEY) chain.push(new ClaudeAttractionExtractor());
   return chain;
 }
 
@@ -44,6 +48,7 @@ class ChainedAttractionExtractor implements AttractionExtractor {
   }
 }
 
-const providers = configuredExtractors();
-export const attractionExtractor: AttractionExtractor =
-  providers.length > 0 ? new ChainedAttractionExtractor(providers) : new MockAttractionExtractor();
+export function getAttractionExtractor(userKeys?: UserApiKeys): AttractionExtractor {
+  const providers = configuredExtractors(userKeys);
+  return providers.length > 0 ? new ChainedAttractionExtractor(providers) : new MockAttractionExtractor();
+}

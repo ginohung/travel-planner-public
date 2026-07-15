@@ -28,6 +28,12 @@ export interface BudgetDraft {
   transportMode: string;
 }
 
+/** 訪客自帶的 AI API 金鑰（BYOK）：只存在這台瀏覽器，送出請求時才會經伺服器轉發，不落地儲存 */
+export interface UserApiKeys {
+  gemini: string;
+  openrouter: string;
+}
+
 /**
  * 旅行報告資料：由「建立旅程」「行程規劃」與「費用拆帳」頁寫入，
  * 報告頁讀取。以 localStorage 持久化，換頁不會消失。
@@ -44,6 +50,7 @@ interface ReportState {
   budgetDraft: BudgetDraft | null;
   itinerary: Itinerary | null;
   budget: BudgetSummary | null;
+  userApiKeys: UserApiKeys;
   setCountry: (country: string) => void;
   /** 建立旅程頁送出時呼叫，一次寫入基本資訊 */
   setTripBasics: (basics: {
@@ -56,6 +63,7 @@ interface ReportState {
   setBudgetDraft: (draft: BudgetDraft) => void;
   setItinerary: (itinerary: Itinerary) => void;
   setBudget: (budget: BudgetSummary) => void;
+  setUserApiKeys: (keys: Partial<UserApiKeys>) => void;
 }
 
 export const useReportStore = create<ReportState>()(
@@ -69,6 +77,7 @@ export const useReportStore = create<ReportState>()(
       budgetDraft: null,
       itinerary: null,
       budget: null,
+      userApiKeys: { gemini: "", openrouter: "" },
       setCountry: (country) => set({ country }),
       setTripBasics: ({ country, days, nights, groups }) =>
         set({ country, days, nights, tripGroups: groups }),
@@ -76,6 +85,8 @@ export const useReportStore = create<ReportState>()(
       setBudgetDraft: (draft) => set({ budgetDraft: draft }),
       setItinerary: (itinerary) => set({ itinerary }),
       setBudget: (budget) => set({ budget }),
+      setUserApiKeys: (keys) =>
+        set((s) => ({ userApiKeys: { ...s.userApiKeys, ...keys } })),
     }),
     { name: "travel-report" }
   )

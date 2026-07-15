@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useReportStore } from "@/stores/reportStore";
 import { exportReportPdf } from "@/lib/pdf-export";
 import { formatNTD } from "@/lib/pricing";
+import { userApiKeyHeaders } from "@/lib/user-api-headers";
+import ApiKeySettings from "@/components/ApiKeySettings";
 import {
   mapsDayRouteUrl,
   mapsDirUrl,
@@ -84,6 +86,7 @@ export default function ReportView() {
   const setCountry = useReportStore((s) => s.setCountry);
   const itinerary = useReportStore((s) => s.itinerary);
   const budget = useReportStore((s) => s.budget);
+  const userApiKeys = useReportStore((s) => s.userApiKeys);
 
   const [month, setMonth] = useState(new Date().getMonth() + 1);
   const [info, setInfo] = useState<TravelInfo | null>(null);
@@ -116,7 +119,7 @@ export default function ReportView() {
         }),
         fetch("/api/tickets", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...userApiKeyHeaders(userApiKeys) },
           body: JSON.stringify({ country, attractions }),
         }),
       ]);
@@ -155,6 +158,7 @@ export default function ReportView() {
 
   return (
     <div className="flex flex-col gap-6">
+      <ApiKeySettings />
       {/* 控制列 */}
       <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/50">
         <div className="flex flex-wrap items-end gap-3">
