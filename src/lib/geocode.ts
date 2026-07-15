@@ -35,11 +35,21 @@ async function searchOnce(query: string): Promise<LatLng | null> {
 }
 
 /**
- * 去掉日式漢字地址結尾的門牌號碼（例如「2-1-1」「3丁目1番1號」），
+ * 去掉漢字地址結尾的門牌號碼（例如日式「2-1-1」「3丁目1番1號」，或台灣「101號」），
  * 只留下街廓/地區名稱做粗略定位。
  */
-function simplifyJapaneseAddress(address: string): string {
+function simplifyTrailingHouseNumber(address: string): string {
   const m = address.match(/^(.*?)[\s　]*[0-9０-９][0-9０-９\-－ー丁目番地號号]*$/u);
+  return m ? m[1].trim() : address;
+}
+
+/**
+ * 去掉台灣地址開頭的郵遞區號（3 或 5 碼數字，例如「555南投縣...」的「555」）。
+ * Nominatim 對「郵遞區號直接黏在地址前面、沒有分隔符」的查詢常常配不到，
+ * 通常要連同結尾門牌號碼一起去掉才配得到街道層級的座標。
+ */
+function stripLeadingPostalCode(address: string): string {
+  const m = address.match(/^[\s　]*[0-9０-９]{3,6}[\s　]*(\D.*)$/u);
   return m ? m[1].trim() : address;
 }
 
@@ -76,9 +86,22 @@ export async function geocodeAddress(address: string): Promise<LatLng | null> {
   }
 
   // 中文地址：去掉門牌號碼
+  let simplified = simplifyTrailingHouseNumber(key);
+  if (!result && simplified !== key) {
+    result = await searchOnce(simplified);
+  }
+
+  // 台灣地址：去掉開頭郵遞區號，通常也要一併去掉結尾門牌號碼才配得到
+  // （例如「555南投縣魚池鄉日月村中正路101號」單獨去掉任一邊都配不到）
   if (!result) {
-    const simplified = simplifyJapaneseAddress(key);
-    if (simplified && simplified !== key) result = await searchOnce(simplified);
+    const noPostal = stripLeadingPostalCode(key);
+    if (noPostal !== key) {
+      result = await searchOnce(noPostal);
+      if (!result) {
+        simplified = simplifyTrailingHouseNumber(noPostal);
+        if (simplified !== noPostal) result = await searchOnce(simplified);
+      }
+    }
   }
 
   // 西式／羅馬拼音地址：逐段放寬
