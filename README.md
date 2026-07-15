@@ -69,6 +69,24 @@ GOOGLE_MAPS_API_KEY=你的金鑰   # 交通時間改用 Google Maps 真實大眾
 
 正式部署（Vercel）時這個公開版本建議留白，讓訪客自帶金鑰或使用模擬資料（見上一節）。
 
+## 網站累計數據（瀏覽／讚／分享）
+
+全站共用一份「👀 瀏覽次數・🤍 讚・🔗 分享」小工具（`src/components/SiteStats.tsx`，放在 root layout，
+所有頁面共用），數字存在 Upstash Redis，跨 serverless 執行環境真正持久累加：
+
+1. 到 [upstash.com](https://upstash.com/) 免費註冊（不需信用卡），建一個 Redis database。
+2. 到該 database 的「REST API」分頁，複製 `UPSTASH_REDIS_REST_URL` 跟 `UPSTASH_REDIS_REST_TOKEN`。
+3. 設進 Vercel 專案的環境變數（Production），或本機 `.env.local`。
+
+```bash
+UPSTASH_REDIS_REST_URL=你的網址
+UPSTASH_REDIS_REST_TOKEN=你的 token
+```
+
+沒設定的話，瀏覽/讚/分享三個數字固定顯示 0，不影響網站其他功能（見 `src/lib/stats-store.ts`
+的 `statsConfigured` 判斷）。「讚」用瀏覽器 localStorage 記是否按過，同一台瀏覽器只算一次；
+分享按鈕在支援 Web Share API 的裝置（多為手機）會跳出系統分享選單，桌機則複製連結到剪貼簿。
+
 ## 注意事項
 
 - 專案若放在 Google Drive 同步資料夾，dev server 的檔案監聽可能失效
