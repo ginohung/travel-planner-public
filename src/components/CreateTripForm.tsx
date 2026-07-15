@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { GROUP_TYPE_LABELS, GroupType, TravelerGroup } from "@/types/trip";
 import { useReportStore } from "@/stores/reportStore";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,25 @@ export default function CreateTripForm() {
   const [nights, setNights] = useState(4);
   const [groups, setGroups] = useState<TravelerGroup[]>(() => [INITIAL_GROUP]);
   const [submitted, setSubmitted] = useState(false);
+
+  // 其他頁面（行程規劃／費用拆帳）都可能已經改過國家/天數/群組，回來這頁時要
+  // 反映最新值，不然「前後資料串連」只有這頁送出時是單向的——只寫進 store、
+  // 從來不讀出來，回頭看這頁永遠是空的或舊的
+  useEffect(() => {
+    function seed() {
+      const stored = useReportStore.getState();
+      if (stored.country) setCountry(stored.country);
+      if (stored.days > 0) setDays(stored.days);
+      if (stored.nights > 0) setNights(stored.nights);
+      if (stored.tripGroups.length > 0) setGroups(stored.tripGroups.map((g) => ({ ...g })));
+    }
+    if (useReportStore.persist.hasHydrated()) {
+      seed();
+    } else {
+      return useReportStore.persist.onFinishHydration(seed);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const totalPeople = useMemo(
     () => groups.reduce((sum, g) => sum + (g.memberCount || 0), 0),

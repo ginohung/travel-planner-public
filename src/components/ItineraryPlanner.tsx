@@ -129,6 +129,9 @@ export default function ItineraryPlanner() {
   const [country, setLocalCountry] = useState("日本");
   const [days, setDays] = useState(5);
   const [dayDrafts, setDayDrafts] = useState<DayDraft[]>(() => makeDrafts(5));
+  // 國內旅遊常常沒有搭飛機（離島才可能需要）；沒勾就不會送出 flight，
+  // 每天起訖點改用飯店計算，不會被硬套機場入境/離境的邏輯
+  const [hasFlight, setHasFlight] = useState(true);
   const [arrivalTime, setArrivalTime] = useState("10:30");
   const [departureTime, setDepartureTime] = useState("18:00");
   const [airportAddress, setAirportAddress] = useState("");
@@ -170,6 +173,7 @@ export default function ItineraryPlanner() {
       if (draft) {
         setDays(draft.dayDrafts.length || stored.days || 5);
         setDayDrafts(draft.dayDrafts);
+        setHasFlight(draft.hasFlight ?? true);
         setArrivalTime(draft.arrivalTime);
         setDepartureTime(draft.departureTime);
         setAirportAddress(draft.airportAddress);
@@ -198,6 +202,7 @@ export default function ItineraryPlanner() {
     if (!hydrated) return;
     useReportStore.getState().setPlannerDraft({
       dayDrafts,
+      hasFlight,
       arrivalTime,
       departureTime,
       airportAddress,
@@ -205,7 +210,7 @@ export default function ItineraryPlanner() {
       mode,
       dayModes,
     });
-  }, [hydrated, dayDrafts, arrivalTime, departureTime, airportAddress, hotelStays, mode, dayModes]);
+  }, [hydrated, dayDrafts, hasFlight, arrivalTime, departureTime, airportAddress, hotelStays, mode, dayModes]);
 
   // 行程一有變動（包含手動調整），就同步到報告頁
   useEffect(() => {
@@ -269,11 +274,13 @@ export default function ItineraryPlanner() {
           attractions,
           days,
           optimizeFor: "driving",
-          flight: {
-            arrivalMinutes: toMinutes(arrivalTime),
-            departureMinutes: toMinutes(departureTime),
-            airportAddress: airportAddress.trim() || undefined,
-          },
+          flight: hasFlight
+            ? {
+                arrivalMinutes: toMinutes(arrivalTime),
+                departureMinutes: toMinutes(departureTime),
+                airportAddress: airportAddress.trim() || undefined,
+              }
+            : undefined,
           hotelStays: hotelStays.filter((s) => s.name.trim()),
           freeDays,
         }),
@@ -558,40 +565,52 @@ export default function ItineraryPlanner() {
 
       {/* 航班與住宿 */}
       <SectionCard title="✈️ 來回航班與住宿">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
-            🛬 抵達時間
-            <input
-              type="time"
-              value={arrivalTime}
-              onChange={(e) => setArrivalTime(e.target.value)}
-              className={inputClass}
-            />
-          </label>
-          <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
-            🛫 回程起飛
-            <input
-              type="time"
-              value={departureTime}
-              onChange={(e) => setDepartureTime(e.target.value)}
-              className={inputClass}
-            />
-          </label>
-        </div>
-        <div className="mt-4">
-          <label className="mb-1 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
-            ✈️ 機場（選填）
-          </label>
+        <label className="mb-4 flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
           <input
-            className={inputClass}
-            value={airportAddress}
-            onChange={(e) => setAirportAddress(e.target.value)}
-            placeholder="例如：福岡機場，或完整地址"
+            type="checkbox"
+            checked={hasFlight}
+            onChange={(e) => setHasFlight(e.target.checked)}
           />
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-            填了才能精算「入境→第一站」「最後一站→機場離境」的實際交通時間；留空則用預設緩衝時間估算。
-          </p>
-        </div>
+          這趟有搭飛機（國內旅遊沒有的話取消勾選；離島航班則保持勾選）
+        </label>
+        {hasFlight && (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+                🛬 抵達時間
+                <input
+                  type="time"
+                  value={arrivalTime}
+                  onChange={(e) => setArrivalTime(e.target.value)}
+                  className={inputClass}
+                />
+              </label>
+              <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+                🛫 回程起飛
+                <input
+                  type="time"
+                  value={departureTime}
+                  onChange={(e) => setDepartureTime(e.target.value)}
+                  className={inputClass}
+                />
+              </label>
+            </div>
+            <div className="mt-4">
+              <label className="mb-1 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                ✈️ 機場（選填）
+              </label>
+              <input
+                className={inputClass}
+                value={airportAddress}
+                onChange={(e) => setAirportAddress(e.target.value)}
+                placeholder="例如：福岡機場，或完整地址"
+              />
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                填了才能精算「入境→第一站」「最後一站→機場離境」的實際交通時間；留空則用預設緩衝時間估算。
+              </p>
+            </div>
+          </>
+        )}
 
         <div className="mt-4">
           <p className="mb-2 text-sm font-medium text-zinc-700 dark:text-zinc-300">

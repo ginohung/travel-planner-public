@@ -6,6 +6,8 @@ import { TravelerGroup } from "@/types/trip";
 
 /** 行程規劃頁尚未送出分析前的表單草稿，F5 後要能原樣復原 */
 export interface PlannerDraft {
+  /** 這趟有沒有搭飛機（國內旅遊常常沒有，離島才可能需要） */
+  hasFlight: boolean;
   dayDrafts: { day: number; content: string; free: boolean }[];
   arrivalTime: string;
   departureTime: string;
@@ -20,12 +22,16 @@ export interface BudgetDraft {
   groups: TravelerGroup[];
   days: number;
   nights: number;
+  /** 這趟有沒有搭飛機（國內旅遊常常沒有，離島才可能需要） */
+  hasFlight: boolean;
   outboundHour: number;
   returnHour: number;
   customFlight: string;
   hotelPlanId: string;
   customHotel: { name: string; pricePerNight: number; rooms: number };
   transportMode: string;
+  /** 自訂交通：全團總金額（例如高鐵/客運/包車，不套用大眾運輸或自駕的公式） */
+  customTransport: { name: string; total: string };
 }
 
 /** 訪客自帶的 AI API 金鑰（BYOK）：只存在這台瀏覽器，送出請求時才會經伺服器轉發，不落地儲存 */

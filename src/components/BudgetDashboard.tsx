@@ -242,7 +242,8 @@ export default function BudgetDashboard() {
   const [days, setDays] = useState(5);
   const [nights, setNights] = useState(4);
 
-  // 機票
+  // 機票：國內旅遊常常沒有搭飛機（離島才可能需要）
+  const [hasFlight, setHasFlight] = useState(true);
   const [outboundHour, setOutboundHour] = useState(8);
   const [returnHour, setReturnHour] = useState(18);
   /** 自訂每人來回票價（空字串 = 使用時段模擬價） */
@@ -254,7 +255,9 @@ export default function BudgetDashboard() {
   const [customHotel, setCustomHotel] = useState({ name: "", pricePerNight: 3000, rooms: 1 });
 
   // 交通
-  const [transportMode, setTransportMode] = useState<TransportMode>("driving");
+  const [transportMode, setTransportMode] = useState<TransportMode | "custom">("driving");
+  /** 自訂交通：全團總金額（高鐵/客運/包車等，不套用大眾運輸或自駕的公式） */
+  const [customTransport, setCustomTransport] = useState({ name: "", total: "" });
 
   // 是否已完成從 localStorage 復原資料；復原完成前不可寫回草稿，
   // 否則會用畫面上的初始空白值覆蓋掉還沒讀進來的舊資料
@@ -271,12 +274,14 @@ export default function BudgetDashboard() {
         if (draft.groups.length > 0) setGroups(draft.groups);
         setDays(draft.days);
         setNights(draft.nights);
+        setHasFlight(draft.hasFlight ?? true);
         setOutboundHour(draft.outboundHour);
         setReturnHour(draft.returnHour);
         setCustomFlight(draft.customFlight);
         setHotelPlanId(draft.hotelPlanId as HotelPlanId | "custom");
         setCustomHotel(draft.customHotel);
-        setTransportMode(draft.transportMode as TransportMode);
+        setTransportMode(draft.transportMode as TransportMode | "custom");
+        if (draft.customTransport) setCustomTransport(draft.customTransport);
       } else {
         if (stored.tripGroups.length > 0) setGroups(stored.tripGroups.map((g) => ({ ...g })));
         if (stored.days > 0) setDays(stored.days);
@@ -300,14 +305,16 @@ export default function BudgetDashboard() {
       groups,
       days,
       nights,
+      hasFlight,
       outboundHour,
       returnHour,
       customFlight,
       hotelPlanId,
       customHotel,
       transportMode,
+      customTransport,
     });
-  }, [hydrated, groups, days, nights, outboundHour, returnHour, customFlight, hotelPlanId, customHotel, transportMode]);
+  }, [hydrated, groups, days, nights, hasFlight, outboundHour, returnHour, customFlight, hotelPlanId, customHotel, transportMode, customTransport]);
 
   const people = useMemo(
     () => groups.reduce((s, g) => s + (g.memberCount || 0), 0),
@@ -318,7 +325,10 @@ export default function BudgetDashboard() {
   const flightSim = quoteFlight(outboundHour, returnHour, people);
   const useCustomFlight = customFlight !== "" && Number(customFlight) > 0;
   const flightPerPerson = useCustomFlight ? Math.round(Number(customFlight)) : flightSim.perPerson;
-  const flightTotal = flightPerPerson * people;
+  const flightTotal = hasFlight ? flightPerPerson * people : 0;
+  const flightDesc = !hasFlight
+    ? "無機票（國內旅遊）"
+    : `${useCustomFlight ? "自訂票價" : `${TIME_SLOT_LABELS[flightSim.outboundSlot]}去${TIME_SLOT_LABELS[flightSim.returnSlot]}回`} · 每人來回 ${formatNTD(flightPerPerson)}`;
 
   const hotelQuotes = HOTEL_PLANS.map((p) => quoteHotel(p, people, nights));
   const isCustomHotel = hotelPlanId === "custom";
@@ -332,8 +342,13 @@ export default function BudgetDashboard() {
 
   const transit = quoteTransit(people, days);
   const driving = quoteDriving(people, days);
+  const isCustomTransport = transportMode === "custom";
   const transport = transportMode === "transit" ? transit : driving;
-  const breakdown = buildBreakdown(flightTotal, hotelTotal, transport.total, people);
+  const transportTotal = isCustomTransport ? Number(customTransport.total) || 0 : transport.total;
+  const transportDesc = isCustomTransport
+    ? `${customTransport.name || "自訂交通"} · 全團 ${formatNTD(transportTotal)}`
+    : `${transportMode === "transit" ? "大眾運輸" : `自駕（${transport.cars} 台車）`} · ${transport.note}`;
+  const breakdown = buildBreakdown(flightTotal, hotelTotal, transportTotal, people);
 
   const cheapestHotel = [...hotelQuotes].sort((a, b) => a.total - b.total)[0];
   const cheaperTransport = transit.total <= driving.total ? transit : driving;
@@ -345,17 +360,17 @@ export default function BudgetDashboard() {
       days,
       nights,
       groups: groups.map((g) => ({ label: g.label, memberCount: g.memberCount })),
-      flightDesc: `${useCustomFlight ? "自訂票價" : `${TIME_SLOT_LABELS[flightSim.outboundSlot]}去${TIME_SLOT_LABELS[flightSim.returnSlot]}回`} · 每人來回 ${formatNTD(flightPerPerson)}`,
+      flightDesc,
       hotelDesc,
-      transportDesc: `${transportMode === "transit" ? "大眾運輸" : `自駕（${transport.cars} 台車）`} · ${transport.note}`,
+      transportDesc,
       flightTotal,
       hotelTotal,
-      transportTotal: transport.total,
+      transportTotal,
       grandTotal: breakdown.grandTotal,
       perPerson: breakdown.perPerson,
       perCouple: breakdown.perCouple,
     });
-  }, [people, days, nights, groups, flightSim.outboundSlot, flightSim.returnSlot, flightPerPerson, flightTotal, useCustomFlight, hotelDesc, hotelTotal, transport, transportMode, breakdown.grandTotal, breakdown.perPerson, breakdown.perCouple]);
+  }, [people, days, nights, groups, flightDesc, flightTotal, hotelDesc, hotelTotal, transportDesc, transportTotal, breakdown.grandTotal, breakdown.perPerson, breakdown.perCouple]);
 
   function updateGroup(id: string, patch: Partial<TravelerGroup>) {
     setGroups((prev) => prev.map((g) => (g.id === id ? { ...g, ...patch } : g)));
@@ -426,42 +441,58 @@ export default function BudgetDashboard() {
         title="✈️ 機票計算器"
         hint="拉動時間軸選擇出發與回程時間，價格依時段動態模擬：早去、晚回最熱門也最貴。"
       >
-        <div className="grid gap-6 sm:grid-cols-2">
-          <HourSlider label="🛫 出發時間" hour={outboundHour} onChange={setOutboundHour} />
-          <HourSlider label="🛬 回程時間" hour={returnHour} onChange={setReturnHour} />
-        </div>
-        <div className="mt-4 flex flex-wrap items-center gap-4 rounded-xl bg-sky-50 p-4 dark:bg-sky-950/50">
-          <span className="text-sm text-zinc-700 dark:text-zinc-300">
-            {useCustomFlight
-              ? "自訂票價"
-              : `${TIME_SLOT_LABELS[flightSim.outboundSlot]}去${TIME_SLOT_LABELS[flightSim.returnSlot]}回`}
-          </span>
-          <span className="text-sm text-zinc-600 dark:text-zinc-400">
-            每人來回 <strong className="text-sky-700 dark:text-sky-300">{formatNTD(flightPerPerson)}</strong>
-          </span>
-          <span className="ml-auto text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-            全團 {formatNTD(flightTotal)}
-          </span>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <label className="text-sm text-zinc-600 dark:text-zinc-400">
-            ✏️ 自己查到的票價（每人來回，元）：
-          </label>
+        <label className="mb-4 flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
           <input
-            type="number"
-            min={0}
-            placeholder="留空用模擬價"
-            className="w-36 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-            value={customFlight}
-            onChange={(e) => setCustomFlight(e.target.value)}
+            type="checkbox"
+            checked={hasFlight}
+            onChange={(e) => setHasFlight(e.target.checked)}
           />
-          {useCustomFlight && (
-            <button type="button" onClick={() => setCustomFlight("")}
-              className="text-xs text-sky-600 hover:underline dark:text-sky-400">
-              改回模擬價
-            </button>
-          )}
-        </div>
+          這趟有機票費用（國內旅遊沒有的話取消勾選；離島航班則保持勾選）
+        </label>
+        {hasFlight ? (
+          <>
+            <div className="grid gap-6 sm:grid-cols-2">
+              <HourSlider label="🛫 出發時間" hour={outboundHour} onChange={setOutboundHour} />
+              <HourSlider label="🛬 回程時間" hour={returnHour} onChange={setReturnHour} />
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-4 rounded-xl bg-sky-50 p-4 dark:bg-sky-950/50">
+              <span className="text-sm text-zinc-700 dark:text-zinc-300">
+                {useCustomFlight
+                  ? "自訂票價"
+                  : `${TIME_SLOT_LABELS[flightSim.outboundSlot]}去${TIME_SLOT_LABELS[flightSim.returnSlot]}回`}
+              </span>
+              <span className="text-sm text-zinc-600 dark:text-zinc-400">
+                每人來回 <strong className="text-sky-700 dark:text-sky-300">{formatNTD(flightPerPerson)}</strong>
+              </span>
+              <span className="ml-auto text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                全團 {formatNTD(flightTotal)}
+              </span>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <label className="text-sm text-zinc-600 dark:text-zinc-400">
+                ✏️ 自己查到的票價（每人來回，元）：
+              </label>
+              <input
+                type="number"
+                min={0}
+                placeholder="留空用模擬價"
+                className="w-36 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                value={customFlight}
+                onChange={(e) => setCustomFlight(e.target.value)}
+              />
+              {useCustomFlight && (
+                <button type="button" onClick={() => setCustomFlight("")}
+                  className="text-xs text-sky-600 hover:underline dark:text-sky-400">
+                  改回模擬價
+                </button>
+              )}
+            </div>
+          </>
+        ) : (
+          <p className="rounded-xl bg-zinc-50 p-4 text-sm text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
+            這趟沒有機票費用，拆帳不會計入這項。
+          </p>
+        )}
       </SectionCard>
 
       {/* 2. 住宿計算器 */}
@@ -587,6 +618,39 @@ export default function BudgetDashboard() {
               </button>
             );
           })}
+          {/* 自訂交通：高鐵/客運/包車等，不套用大眾運輸或自駕的公式 */}
+          <div
+            onClick={() => setTransportMode("custom")}
+            className={
+              "cursor-pointer rounded-xl border p-4 transition sm:col-span-2 " +
+              (isCustomTransport
+                ? "border-sky-500 bg-sky-50 ring-1 ring-sky-500 dark:bg-sky-950/50"
+                : "border-dashed border-zinc-300 bg-zinc-50 hover:border-sky-300 dark:border-zinc-700 dark:bg-zinc-900")
+            }
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-medium text-zinc-900 dark:text-zinc-100">✏️ 自訂交通</span>
+              {isCustomTransport && (
+                <span className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
+                  {formatNTD(transportTotal)}
+                </span>
+              )}
+            </div>
+            <div className="mt-2 grid gap-3 sm:grid-cols-2" onClick={(e) => e.stopPropagation()}>
+              <div>
+                <label className={labelClass}>說明（例如：高鐵、客運、包車）</label>
+                <input className={inputClass} value={customTransport.name}
+                  placeholder="例如：南投包車兩天"
+                  onChange={(e) => setCustomTransport((c) => ({ ...c, name: e.target.value }))} />
+              </div>
+              <div>
+                <label className={labelClass}>全團總金額（元）</label>
+                <input type="number" min={0} className={inputClass} value={customTransport.total}
+                  placeholder="0"
+                  onChange={(e) => setCustomTransport((c) => ({ ...c, total: e.target.value }))} />
+              </div>
+            </div>
+          </div>
         </div>
       </SectionCard>
 
@@ -639,7 +703,10 @@ export default function BudgetDashboard() {
                 {[
                   { name: "✈️ 機票", total: breakdown.flightTotal },
                   { name: "🏨 住宿", total: breakdown.hotelTotal },
-                  { name: transportMode === "transit" ? "🚌 交通" : "🚗 交通", total: breakdown.transportTotal },
+                  {
+                    name: transportMode === "transit" ? "🚌 交通" : transportMode === "custom" ? "✏️ 交通" : "🚗 交通",
+                    total: breakdown.transportTotal,
+                  },
                 ].map((row) => {
                   const per = Math.round(row.total / Math.max(1, people));
                   return (
