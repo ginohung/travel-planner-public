@@ -4,6 +4,8 @@ import { Attraction, ReferenceSource } from "@/types/attraction";
 export interface ExtractResult {
   attractions: Attraction[];
   warnings: string[];
+  /** 這個實作內部呼叫 AI 失敗、退回模擬擷取時設為 true，讓外層的容錯鏈知道要不要試下一個供應商 */
+  usedFallback?: boolean;
 }
 
 /**

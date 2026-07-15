@@ -87,6 +87,7 @@ export class GeminiTicketRecommender implements TicketRecommender {
       const fb = await this.fallback.recommend(country, city, attractions);
       return {
         suggestions: fb.suggestions,
+        usedFallback: true,
         warnings: ["⚠️ Gemini 沒有推薦出任何票券關鍵字，以下為系統內建的通用建議（並非依你的行程分析）。"],
       };
     } catch (err) {
@@ -98,6 +99,7 @@ export class GeminiTicketRecommender implements TicketRecommender {
         : "";
       return {
         suggestions: fb.suggestions,
+        usedFallback: true,
         warnings: [`⚠️ AI 票券推薦失敗，以下為系統內建的通用建議（並非依你的行程分析）${hint}。錯誤訊息：${reason}`],
       };
     }

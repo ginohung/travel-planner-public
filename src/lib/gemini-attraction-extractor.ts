@@ -151,6 +151,7 @@ export class GeminiAttractionExtractor implements AttractionExtractor {
       const fb = await this.fallback.extract(sources);
       return {
         attractions: fb.attractions,
+        usedFallback: true,
         warnings: [
           ...warnings,
           "⚠️ Gemini 沒有從輸入內容中找到任何景點，以下為系統示範景點（並非你輸入的內容）。請確認貼上的文字夠具體，或换個說法再試一次。",
@@ -165,6 +166,7 @@ export class GeminiAttractionExtractor implements AttractionExtractor {
         : "";
       return {
         attractions: fb.attractions,
+        usedFallback: true,
         warnings: [
           ...warnings,
           `⚠️ AI 擷取失敗，以下為系統示範景點（並非你輸入的內容）${hint}。錯誤訊息：${reason}`,
