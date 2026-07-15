@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   Attraction,
   ExtractAttractionsResponse,
@@ -28,6 +29,9 @@ import {
   mapsHotelUrl,
   mapsPlaceUrl,
 } from "@/lib/maps-links";
+
+// Leaflet 操作 window/document，SSR 會出錯，動態載入並關掉 SSR
+const ItineraryMap = dynamic(() => import("@/components/ItineraryMap"), { ssr: false });
 
 /** 顯示用的交通方式：多了「旅遊專車」——沒有獨立的路線資料來源，沿用自駕的距離／時間估算 */
 type DisplayMode = TravelMode | "tour";
@@ -719,6 +723,7 @@ export default function ItineraryPlanner() {
           title="📅 每日行程表"
           hint="可自訂每天出發時間；用 ▲▼ 調整順序、下拉選單搬到其他天、按 ✕ 移除，或手動新增自己的景點；調整後交通時間會自動重算。"
         >
+          <ItineraryMap itinerary={itinerary} />
           <div className="grid gap-4 md:grid-cols-2">
             {itinerary.days.map((day, dayIdx) => {
               let clock = startOverrides[day.day] ?? day.startMinutes ?? 9 * 60;
