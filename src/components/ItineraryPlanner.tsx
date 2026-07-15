@@ -741,6 +741,11 @@ export default function ItineraryPlanner() {
               // 不需要（也不該）讓使用者手動把機場/飯店加成自訂景點。
               const isLastDay = dayIdx === itinerary.days.length - 1;
               const airportLoc = itinerary.flight?.airportLocation;
+              // 整日路線的起訖點：跟上面 leadingAnchor/trailingAnchor 同一套邏輯，
+              // 不能只從第一個景點開始、最後一個景點結束，那樣少算了機場/飯店那兩段
+              const dayRouteLeadingPoint = dayIdx === 0 && airportLoc ? airportLoc : day.departureHotel?.location;
+              const dayRouteTrailingPoint = isLastDay && airportLoc ? airportLoc : day.hotel?.location;
+              const dayRouteUrl = mapsDayRouteUrl(day, modeKey, dayRouteLeadingPoint, dayRouteTrailingPoint);
               const leadingAnchor =
                 dayIdx === 0 && airportLoc
                   ? {
@@ -853,9 +858,9 @@ export default function ItineraryPlanner() {
                   {day.stops.length === 0 && !day.free && (
                     <p className="text-sm text-zinc-500 dark:text-zinc-400">自由活動（航班日或機動日）</p>
                   )}
-                  {mapsDayRouteUrl(day, modeKey) && (
+                  {dayRouteUrl && (
                     <a
-                      href={mapsDayRouteUrl(day, modeKey)!}
+                      href={dayRouteUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="mb-3 inline-block rounded-lg border border-sky-300 px-3 py-1 text-xs font-medium text-sky-600 hover:bg-sky-50 dark:border-sky-800 dark:text-sky-400 dark:hover:bg-sky-950"

@@ -258,8 +258,13 @@ export default function ReportView() {
               let lunchDone = clock >= 13 * 60;
               let dinnerDone = false;
               const mode = itinerary.optimizedFor;
-              const dayRouteUrl = mapsDayRouteUrl(day, mode);
               const airportLoc = itinerary.flight?.airportLocation;
+              // 整日路線的起訖點：第一天優先從機場出發、最後一天優先以機場收尾，
+              // 其餘則是當天實際入住/出發的飯店——不只是頭尾景點，才是真正的整日路線
+              const isLastDay = dayIdx === itinerary.days.length - 1;
+              const leadingPoint = dayIdx === 0 && airportLoc ? airportLoc : day.departureHotel?.location;
+              const trailingPoint = isLastDay && airportLoc ? airportLoc : day.hotel?.location;
+              const dayRouteUrl = mapsDayRouteUrl(day, mode, leadingPoint, trailingPoint);
               return (
                 <div key={day.day} style={{ marginBottom: 14 }}>
                   <p style={{ fontSize: 13, fontWeight: 700, color: "#0369a1", margin: "8px 0 4px" }}>

@@ -58,9 +58,24 @@ export function mapsDirUrlFromHotel(hotel: DayHotel, to: Attraction, mode: Trave
   );
 }
 
-/** 某一天完整路線（含所有景點，串成一條多點導航） */
-export function mapsDayRouteUrl(day: DayPlan, mode: TravelMode): string | null {
-  const pts = day.stops.map((s) => s.attraction.location).filter(Boolean) as LatLng[];
+/**
+ * 某一天完整路線（含所有景點，串成一條多點導航）。
+ * `leadingPoint`／`trailingPoint` 是當天實際的起訖點（今早出發的飯店或機場、
+ * 今晚入住的飯店或離境機場）——不填的話路線只會從第一個景點開始、最後一個景點結束，
+ * 少算了「飯店/機場↔第一站」與「最後一站↔飯店/機場」這兩段，不是真正的整日路線。
+ */
+export function mapsDayRouteUrl(
+  day: DayPlan,
+  mode: TravelMode,
+  leadingPoint?: LatLng,
+  trailingPoint?: LatLng
+): string | null {
+  const stopPts = day.stops.map((s) => s.attraction.location).filter(Boolean) as LatLng[];
+  const pts = [
+    ...(leadingPoint ? [leadingPoint] : []),
+    ...stopPts,
+    ...(trailingPoint ? [trailingPoint] : []),
+  ];
   if (pts.length < 2) return null;
   const fmt = (p: LatLng) => `${p.lat},${p.lng}`;
   const waypoints = pts.slice(1, -1).map(fmt).join("|");
